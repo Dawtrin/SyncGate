@@ -1,0 +1,20 @@
+# Build artifacts
+bin/
+*.o
+*.out
+*.exe
+
+# Runtime generated state
+runtime/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp
+*.tmp

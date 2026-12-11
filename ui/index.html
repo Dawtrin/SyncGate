@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="SyncGate — POSIX IPC process theater"><title>SYNCGATE — Process Theater</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/dashboard.css?v=seating-v2"></head>
+<body><header class="system-header"><div><h1>SYNCGATE</h1><p>PROCESS THEATER <span>/</span> POSIX IPC · SEMAPHORE · SHARED MEMORY</p></div><div class="system-status" id="serverStatus"><i></i><span class="status-text">WAITING FOR SNAPSHOT</span></div></header>
+<main class="dashboard" aria-live="polite">
+<section class="control-cockpit" aria-label="Interactive Control Cockpit">
+  <div class="cockpit-header">
+    <div>
+      <p class="eyebrow">ONE-CLICK SCENARIO RUNNER</p>
+      <h2>INTERACTIVE CONTROL COCKPIT</h2>
+    </div>
+    <div id="cockpitStatus" class="source-note">READY — CLICK TO EXECUTE IPC PROCESSES</div>
+  </div>
+  <div class="quick-actions">
+    <button class="btn-cockpit btn-sync" id="btnSyncDemo">1. ĐỒNG BỘ (SYNC ON)</button>
+    <button class="btn-cockpit btn-unsync" id="btnUnsyncDemo">2. LỖI RACE CONDITION</button>
+    <button class="btn-cockpit btn-rw" id="btnRWDemo">3. READERS-WRITERS</button>
+    <button class="btn-cockpit btn-timeout" id="btnTimeoutDemo">4. CHỐNG DEADLOCK</button>
+    <button class="btn-cockpit btn-vip" id="btnVIPDemo">5. ƯU TIÊN KHÁCH VIP</button>
+    <button class="btn-cockpit btn-stop" id="btnStopServer">DỪNG / RESET</button>
+  </div>
+  <div class="custom-toolbar">
+    <div class="cfg-group"><label for="cfgTickets">Vé (≤32):</label><input type="number" id="cfgTickets" class="cfg-input" value="5" min="1" max="32"></div>
+    <div class="cfg-group"><label for="cfgGate">Cổng:</label><input type="number" id="cfgGate" class="cfg-input" value="3" min="1" max="50"></div>
+    <div class="cfg-group"><label for="cfgClients">Clients:</label><input type="number" id="cfgClients" class="cfg-input" value="30" min="1" max="200"></div>
+    <div class="cfg-group"><label for="cfgReaders">Readers:</label><input type="number" id="cfgReaders" class="cfg-input" value="0" min="0" max="200"></div>
+    <div class="cfg-group"><label for="cfgVips">VIP:</label><input type="number" id="cfgVips" class="cfg-input" value="0" min="0" max="200"></div>
+    <div class="cfg-group"><label for="cfgTimeout">Timeout(s):</label><input type="number" id="cfgTimeout" class="cfg-input" value="3" min="1" max="30"></div>
+    <div class="cfg-group"><input type="checkbox" id="cfgDeadlock"><label for="cfgDeadlock" style="cursor:pointer">Treo 4s</label></div>
+    <button class="btn-cockpit btn-custom" id="btnStartCustomServer">Bật Server</button>
+    <button class="btn-cockpit btn-custom" id="btnFireCustomClients">Bắn Clients</button>
+  </div>
+  <div class="terminal-drawer">
+    <div class="terminal-bar" id="terminalToggle"><span>LIVE PROCESS EXECUTION CONSOLE</span><span id="terminalChevron">▼ XEM OUTPUT CHI TIẾT</span></div>
+    <pre class="terminal-screen" id="terminalScreen" style="display:none">Sẵn sàng. Nhấn các nút trên để chạy kịch bản và theo dõi tiến trình.</pre>
+  </div>
+</section>
+<section class="metrics" aria-label="System metrics"><div class="metric"><p>TICKETS</p><strong><span id="ticketsLeft">—</span><em>/</em><span id="totalCapacity">—</span></strong></div><div class="metric"><p>ACTIVE / GATE</p><strong><span id="activeClients">—</span><em>/</em><span id="gateLimit">—</span></strong></div><div class="metric"><p>SUCCESS</p><strong id="successOrders" style="color:var(--green)">—</strong></div><div class="metric"><p>FAILED (HẾT VÉ)</p><strong id="failedOrders" style="color:var(--red)">—</strong></div><div class="metric"><p>TIMEOUT (CHỐNG TREO)</p><strong id="timeoutOrders" style="color:#ff9f43">—</strong></div><div class="metric sync-metric" id="syncBadge"><p>SYNC STATUS</p><strong class="sync-text">—</strong></div></section>
+<section class="theater" aria-labelledby="theater-title"><div class="section-heading"><div><p class="eyebrow">LIVE PROCESS FIELD</p><h2 id="theater-title">PROCESS THEATER</h2></div><p class="source-note">PID labels appear only when observed in audit data</p></div><div class="process-grid" id="processPool" aria-label="Process state grid"></div><div class="flow"><span>WAIT ○</span><b>→</b><span>GATE ●</span><b>→</b><span>MUTEX ◆</span><b>→</b><span>CRITICAL</span><b>→</b><span>RESULT (✓/★/×/⏱)</span></div><div class="legend"><span class="waiting">○ WAITING</span><span class="gate">● GATE</span><span class="critical">◆ MUTEX</span><span class="reading">👁 READ</span><span class="success">✓ SUCCESS</span><span class="vip">★ VIP</span><span class="failed">× HẾT VÉ</span><span class="collision">⚡ TRÙNG GHẾ</span><span class="timeout">⏱ TIMEOUT</span></div></section>
+<section class="seating-panel" aria-labelledby="seating-title"><div class="section-heading"><div><p class="eyebrow">DATA STRUCTURES & ALGORITHMS</p><h2 id="seating-title">EXPLICIT SEAT INVENTORY MAP (A1 — A32)</h2></div><p class="source-note" id="seatStats">FIRST-FIT SEARCH & ATOMIC ALLOCATION</p></div><div class="seat-grid" id="seatPool" aria-label="Seat allocation grid"></div><div class="seat-legend"><span class="s-leg s-free">░ TRỐNG (FREE)</span><span class="s-leg s-booked">█ ĐÃ ĐẶT (BOOKED)</span><span class="s-leg s-vip">★ VIP BOOKED</span><span class="s-leg s-collided">⚡ TRÙNG GHẾ (DOUBLE-BOOKED)</span></div></section>
+<section class="system-core" aria-label="Synchronization resources"><article class="core-panel"><p class="eyebrow">COUNTING SEMAPHORE</p><h2>SEM_GATE</h2><div class="permit-slots" id="permitSlots"></div><strong><span id="gateUsed">—</span> / <span id="gateCapacity">—</span></strong><small id="gateStatus">WAITING FOR DATA</small></article><article class="core-panel mutex-panel" id="mutexPanel"><p class="eyebrow">BINARY SEMAPHORE</p><h2>SEM_MUTEX</h2><strong id="mutexState">—</strong><small id="mutexOwner">OWNER: —</small></article><article class="core-panel critical-panel" id="criticalPanel"><p class="eyebrow">EXCLUSIVE OPERATION</p><h2>CRITICAL SECTION</h2><strong id="criticalState">IDLE</strong><small>READ → MODIFY → WRITE</small></article><article class="core-panel memory-panel"><p class="eyebrow">SYSTEM CORE</p><h2>SHARED MEMORY</h2><code>/shm_ticket_service</code><dl><div><dt>tickets_left</dt><dd id="shmTickets">—</dd></div><div><dt>active_clients</dt><dd id="shmActive">—</dd></div><div><dt>max_active</dt><dd id="maxActive">—</dd></div><div><dt>successful_orders</dt><dd id="shmSuccess">—</dd></div><div><dt>failed_orders</dt><dd id="shmFailed">—</dd></div><div><dt>timeout_orders</dt><dd id="shmTimeout" style="color:#ff9f43">—</dd></div><div><dt>total_reads</dt><dd id="shmReads" style="color:var(--blue)">—</dd></div><div><dt>rw_violations</dt><dd id="shmViolations">—</dd></div><div><dt>vip_orders</dt><dd id="shmVip" style="color:var(--amber)">—</dd></div><div><dt>double_bookings</dt><dd id="shmDoubleBookings" style="color:var(--red)">—</dd></div></dl></article></section>
+<section class="bottom-grid"><article class="resource-panel"><p class="eyebrow">RESOURCE</p><h2>TICKETS LEFT</h2><div class="resource-readout"><span id="ticketDots" class="ticket-dots"></span><strong><span id="resourceTickets">—</span> / <span id="resourceCapacity">—</span></strong></div><div class="progress"><i id="inventoryFill"></i></div></article><article class="audit-panel"><div class="audit-header"><div><p class="eyebrow">EVENTS FROM BACKEND</p><h2>LIVE AUDIT STREAM</h2></div><span id="logCount">0 EVENTS</span></div><div class="audit-log" id="logContainer" role="log"><div id="logBody" class="log-empty">WAITING FOR BACKEND EVENTS…</div></div></article></section></main><footer>SYNCGATE / JSON SNAPSHOT / <span id="lastUpdate">NO SNAPSHOT</span></footer><script src="js/app.js?v=seating-v2"></script></body></html>
