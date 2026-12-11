@@ -19,7 +19,9 @@ Thumbs.db
 *.swp
 *.tmp
 
-# Local reports & study docs (keep only README.md on GitHub)
+# Local reports & study docs (keep only README.md and team defense docs on GitHub)
 *.docx
 *.md
 !README.md
+!PHAN_CONG_NHOM_VA_KICH_BAN_BAO_CAO.md
+!LY_THUYET_CHUYEN_SAU_VA_VAN_DAP_THANH_VIEN_2.md
