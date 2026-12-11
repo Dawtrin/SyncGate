@@ -18,3 +18,8 @@ Thumbs.db
 .vscode/
 *.swp
 *.tmp
+
+# Local reports & study docs (keep only README.md on GitHub)
+*.docx
+*.md
+!README.md
