@@ -8,7 +8,7 @@
 ## MỤC LỤC
 1. [Giới thiệu & Kiến trúc Cốt lõi](#1-giới-thiệu--kiến-trúc-cốt-lõi)
 2. [Hệ Thống 3 Giao Diện: "Tam Giác Giám Sát" (Process Observability Triangle)](#2-hệ-thống-3-giao-diện-tam-giác-giám-sát-process-observability-triangle)
-3. [Hướng dẫn Chi tiết Chạy trên VirtualBox (Ubuntu VM)](#3-hướng-dẫn-chi-tiết-chạy-trên-virtualbox-ubuntu-vm)
+3. [Hướng dẫn Cài đặt & Chạy Dự án (Ubuntu Linux / FreeBSD APUE / Windows Preview)](#3-hướng-dẫn-cài-đặt--chạy-dự-án-ubuntu-linux--freebsd-apue--windows-preview)
 4. [Kịch bản Demo Trình diễn (Thuyết trình trước Giảng viên)](#4-kịch-bản-demo-trình-diễn-thuyết-trình-trước-giảng-viên)
 5. [Cấu trúc Thư mục Dự án](#5-cấu-trúc-thư-mục-dự-án)
 6. [Tham số Dòng lệnh (CLI Options)](#6-tham-số-dòng-lệnh-cli-options)
@@ -19,13 +19,14 @@
 ## 1. Giới thiệu & Kiến trúc Cốt lõi
 
 SyncGate mô phỏng bài toán **đặt vé đồng thời (Rate-Limited Concurrent Ticket Booking)** có quy mô lớn:
-- **Tài nguyên hạn chế**: Số lượng vé có hạn (mặc định 5 vé).
-- **Tải truy cập cao**: 30 tiến trình độc lập được tạo ra đồng thời bằng `fork()`.
-- **Cơ chế điều phối POSIX IPC**:
-  1. **Counting Semaphore (`/sem_ticket_gate`)**: Cổng điều tiết lưu lượng (Rate-limiting gate), chỉ cho phép tối đa 3 tiến trình cùng vào vùng kiểm soát một thời điểm.
-  2. **Binary Semaphore (`/sem_ticket_mutex`)**: Khóa loại trừ tương hỗ (Mutex), bảo vệ Vùng Găng (Critical Section) khi đọc/ghi số lượng vé.
-  3. **Binary Semaphore (`/sem_ticket_log`)**: Khóa bảo vệ bộ đệm log vòng (Circular Buffer) độc lập, bảo đảm timeline audit diễn ra đúng thời gian thực (Real-time Timeline: `WAIT` ➔ `GATE` ➔ `MUTEX` ➔ `EXIT`).
-  4. **POSIX Shared Memory (`/shm_ticket_service`)**: Bộ nhớ dùng chung cư trú trực tiếp trong RAM (`/dev/shm`), lưu trữ trạng thái toàn cục `SystemState` và bộ đệm log vòng (Circular Buffer).
+- **Tài nguyên hạn chế**: Kho vé quản lý theo từng ghế cụ thể `A1–A32` (mặc định 5 vé, tối đa `MAX_SEATS = 32`).
+- **Tải truy cập cao**: Nhiều tiến trình độc lập (mặc định 30) được tạo ra đồng thời bằng `fork()`.
+- **Cơ chế điều phối POSIX IPC (4 Named Semaphores + 1 Shared Memory)**:
+  1. **Counting Semaphore (`/sem_ticket_gate`)**: Cổng điều tiết lưu lượng (Rate-limiting gate), chỉ cho phép tối đa `K` tiến trình (mặc định 3) cùng vào vùng kiểm soát một thời điểm.
+  2. **Binary Semaphore (`/sem_ticket_mutex`)**: Khóa loại trừ tương hỗ (Mutex), bảo vệ Vùng Găng (Critical Section) khi cấp phát ghế và cập nhật số lượng vé.
+  3. **Binary Semaphore (`/sem_ticket_rmutex`)**: Khóa bảo vệ biến đếm `readers_count` trong bài toán **First Readers-Writers (Courtois 1971)**, cho phép nhiều Reader đọc song song cùng lúc nhưng chặn tuyệt đối xung đột với Writer.
+  4. **Binary Semaphore (`/sem_ticket_log`)**: Khóa bảo vệ bộ đệm log vòng (Circular Buffer 300 sự kiện) độc lập, bảo đảm timeline audit diễn ra đúng thời gian thực (`WAIT` ➔ `GATE` ➔ `MUTEX` ➔ `EXIT`).
+  5. **POSIX Shared Memory (`/shm_ticket_service`)**: Bộ nhớ dùng chung cư trú trực tiếp trong RAM, lưu trữ cấu trúc phẳng (zero-pointer) `SystemState` bao gồm mảng ghế `Seat[32]`, hàng đợi ưu tiên `PriorityQueue` (Binary Min-Heap $O(\log N)$) và bộ đệm log vòng.
 
 ```
                       ┌─────────────────────────────────────┐
@@ -65,70 +66,58 @@ Hệ thống được trang bị **3 giao diện đồng bộ hoàn hảo** theo
 - **Đặc điểm CLI UX**:
   - **Transaction Feed**: Dòng log từng PID có màu trạng thái và thanh mini progress:
     `[PID 14021] [ ✔ BOOK_SUCCESS ] Stock: 4/5 [████░] Gate: 2/3`
-  - **Bảng Thẩm Định Bất Biến (Formal Invariant Verification Report Card)**: Tự động kiểm tra 4 định luật bất biến toán học:
+  - **Bảng Thẩm Định Bất Biến (Formal Invariant Verification Report Card)**: Tự động kiểm tra 7 định luật bất biến toán học:
     1. `No Over-selling`: Số vé bán ra $\le$ Tổng dung lượng ban đầu.
     2. `Non-negative Stock`: Số vé còn lại $\ge 0$.
     3. `Gate Rate-limit`: Số tiến trình đồng thời $\le$ Giới hạn Counting Semaphore.
     4. `Conservation of Mass`: $\text{Vé đã bán} + \text{Vé còn lại} = \text{Tổng dung lượng ban đầu}$.
+    5. `R/W Mutual Exclusion`: Số lần xung đột Đọc/Ghi (`rw_violations`) $= 0$.
+    6. `Seat Mutual Exclusion`: Số ghế bị đặt trùng (`double_booking_count`) $= 0$.
+    7. `Deadlock Prevention`: Cơ chế `sem_timedwait()` giải phóng an toàn các tiến trình quá thời gian chờ.
 
-### 🟣 Giao diện 3: Web Process Theater (`http://localhost:8080/ui/`)
-*Đóng vai trò "Sân Khấu Trực Quan Hóa" (Visual Cockpit).*
-- **Bản chất**: Ứng dụng web Single-Page thời gian thực kết nối qua polling `runtime/state.json`.
+### 🟣 Giao diện 3: Web Process Theater & Control Cockpit (`http://localhost:8080/ui/`)
+*Đóng vai trò "Sân Khấu Trực Quan Hóa & Bảng Điều Khiển" (Visual Cockpit).*
+- **Bản chất**: Ứng dụng web Single-Page thời gian thực kết nối qua polling `runtime/state.json` (500ms) và REST API điều khiển tiến trình.
 - **Nhiệm vụ**: Biến các con số microsecond trừu tượng trong RAM thành đồ họa trực quan:
-  - **30 Process Slots**: Hiển thị trạng thái của từng tiến trình (Chờ ở Gate, Trong Vùng Găng, Thành công, Thất bại).
+  - **Interactive Control Cockpit**: 5 nút chạy nhanh 5 kịch bản + thanh cấu hình tùy chỉnh tham số (`Vé`, `Cổng`, `Clients`, `Readers`, `VIP`, `Timeout`, `Treo 4s`).
+  - **Dynamic Process Theater**: Hiển thị trạng thái từng tiến trình (`WAITING`, `GATE`, `MUTEX`, `READ`, `SUCCESS`, `VIP`, `HẾT VÉ`, `TRÙNG GHẾ`, `TIMEOUT`).
+  - **Explicit Seat Inventory Map (`A1–A32`)**: Sơ đồ từng ghế đổi màu trực tiếp theo chủ sở hữu PID (`FREE`, `BOOKED`, `★ VIP`, `⚡ DOUBLE-BOOKED`).
   - **Permit Slots**: Hiển thị trực tiếp các chỗ trống của Counting Semaphore bằng các chấm tròn `●` (used) / `○` (free).
   - **Cảnh báo Đỏ**: Tự động nhấp nháy đỏ `× DATA CORRUPTED / OVER-SOLD` khi phát hiện trạng thái bán lố ở chế độ không đồng bộ.
 
 ---
 
-## 3. Hướng dẫn Chi tiết Chạy trên VirtualBox (Ubuntu VM)
+## 3. Hướng dẫn Cài đặt & Chạy Dự án (Ubuntu Linux / FreeBSD APUE / Windows Preview)
 
-Vì hệ thống sử dụng các System Call POSIX thuần của nhân Linux (`shm_open`, `sem_open`, `fork`, `sigaction`), môi trường khuyến nghị tốt nhất là **Ubuntu Linux trên Oracle VM VirtualBox**.
+Hệ thống hỗ trợ chạy native chuẩn POSIX trên **Ubuntu Linux** và **FreeBSD (APUE)**, đồng thời có chế độ **Windows Preview** để xem trước toàn bộ giao diện Web Cockpit ngay trên Windows.
 
-### Bước 1: Chuẩn bị Máy Ảo Ubuntu trên VirtualBox
-1. Cài đặt **VirtualBox 7.x** và tải file ISO **Ubuntu 22.04 LTS** (hoặc 20.04/24.04).
-2. Khởi tạo máy ảo Ubuntu (RAM tối thiểu 2GB, 2 CPU, ổ đĩa 20GB).
-3. Đăng nhập vào môi trường Desktop của Ubuntu.
-
-### Bước 2: Cài đặt Gói Công cụ Biên dịch trên Ubuntu
-Mở Terminal trong Ubuntu (`Ctrl + Alt + T`), chạy lệnh:
+### A. Chạy thật trên Ubuntu Linux (Khuyên dùng)
 ```bash
+# 1. Cài đặt công cụ biên dịch (nếu chưa có)
 sudo apt update
 sudo apt install build-essential gcc make python3 valgrind git -y
+
+# 2. Tải dự án từ GitHub và biên dịch
+git clone https://github.com/Dawtrin/SyncGate.git
+cd SyncGate
+make clean && make
 ```
 
-### Bước 3: Đưa Thư mục Dự án `syncgate` vào Máy Ảo
-Bạn có thể chọn 1 trong 2 cách:
-
-#### Cách A: Sử dụng Shared Folder của VirtualBox (Khuyên dùng)
-1. Trên menu cửa sổ VirtualBox, chọn **Devices** ➔ **Shared Folders** ➔ **Shared Folders Settings...**
-2. Nhấn biểu tượng dấu `+`, chọn đường dẫn tới thư mục `F:\LTHT\syncgate` trên Windows.
-3. Đặt tên Folder là `syncgate`, tích chọn **Auto-mount** và **Make Permanent**. Nhấn OK.
-4. Trong Terminal của Ubuntu, cấp quyền đọc Shared Folder:
-   ```bash
-   sudo usermod -aG vboxsf $USER
-   ```
-5. **LƯU Ý QUAN TRỌNG:** Vì Shared Folder của VirtualBox dùng filesystem Windows (`vboxsf`) không hỗ trợ đầy đủ quyền thực thi POSIX Linux, **bạn nên copy thư mục dự án vào thư mục Home của Ubuntu**:
-   ```bash
-   # Copy sang thư mục cá nhân trên Ubuntu
-   cp -r /media/sf_syncgate ~/syncgate
-   cd ~/syncgate
-   ```
-
-#### Cách B: Kéo thả (Drag and Drop) hoặc Nén ZIP
-- Nén thư mục `syncgate` thành file `.zip` trên Windows.
-- Kéo thả vào Desktop của Ubuntu (yêu cầu bật *Devices ➔ Drag and Drop ➔ Bidirectional*).
-- Giải nén: `unzip syncgate.zip -d ~/` và di chuyển vào: `cd ~/syncgate`.
-
----
-
-### Bước 4: Biên dịch Dự án
-Tại thư mục `~/syncgate`, gõ:
-```bash
-make clean
-make
+### B. Chạy thật trên máy ảo FreeBSD (APUE)
+`Makefile` sử dụng `CC ?= cc` và cờ `-D__BSD_VISIBLE=1`, tự động tương thích với `clang` trên FreeBSD:
+```sh
+git clone https://github.com/Dawtrin/SyncGate.git
+cd SyncGate
+make clean && make
 ```
-*Kết quả:* Hai file thực thi sẽ được tạo trong thư mục `bin/`:
+*(Lưu ý: Trên FreeBSD, POSIX Shared Memory do nhân quản lý trực tiếp không mount tại `/dev/shm`; bạn có thể kiểm tra bằng `posixshmcontrol ls` khi Server đang chạy.)*
+
+### C. Xem trước nhanh trên Windows (Preview / Simulation Mode)
+Yêu cầu có Python 3 trên máy Windows:
+- **Cách 1 (1-Click)**: Nhấp đúp file `start_dashboard.bat` để tự động khởi động server và mở trình duyệt tại `http://localhost:8080/ui/`.
+- **Cách 2 (Terminal)**: Chạy `python web_server.py 8080` rồi mở `http://localhost:8080/ui/`.
+
+*Kết quả biên dịch trên Linux/FreeBSD:* Hai file thực thi được tạo trong thư mục `bin/`:
 - `bin/server`
 - `bin/client`
 
@@ -151,7 +140,7 @@ make web
 ```
 Mở trình duyệt truy cập: **`http://localhost:8080/ui/`**.
 
-Trên đầu trang xuất hiện bảng **INTERACTIVE CONTROL COCKPIT** với 4 nút bấm tương ứng 4 kịch bản:
+Trên đầu trang xuất hiện bảng **INTERACTIVE CONTROL COCKPIT** với **5 nút kịch bản** và nút **DỪNG / RESET**:
 * **Nút `[ 1. ĐỒNG BỘ (SYNC ON) ]`**: Tự động bật server 5 vé, gate 3 và bắn 30 worker. Các slot tiến trình sáng đèn, từng ghế A1-A5 được cấp phát độc quyền.
 * **Nút `[ 2. LỖI RACE CONDITION ]`**: Tắt Semaphore, bắn 30 tiến trình tranh chấp tự do. Ngay lập tức phát hiện trùng ghế `⚡ TRÙNG GHẾ (DOUBLE-BOOKED)` và vé bị bán âm!
 * **Nút `[ 3. READERS-WRITERS ]`**: Chạy 15 Readers đọc song song và 15 Writers ghi vé. Chứng minh nhiều reader cùng đọc không bị nghẽn.
@@ -174,10 +163,10 @@ Chia đôi màn hình:
 
 ### Kịch bản 1: Demo Có Đồng Bộ (Semaphore ON — `sync=1`)
 
-#### 1. Khởi động Web Server (để phục vụ giao diện Web):
+#### 1. Khởi động Web Server (để phục vụ giao diện Web & API):
 Tại một tab terminal nền, chạy:
 ```bash
-python3 -m http.server 8080
+python3 web_server.py 8080
 ```
 Mở trình duyệt vào: `http://localhost:8080/ui/`.
 
@@ -186,7 +175,7 @@ Mở trình duyệt vào: `http://localhost:8080/ui/`.
 ./bin/server -t 5 -g 3 -s 1
 ```
 > **Giải thích với Giảng viên:**  
-> *"Server tạo ra vùng nhớ chia sẻ 16,480 bytes trong RAM (`/dev/shm`), tạo Counting Semaphore giới hạn 3 luồng và Binary Semaphore làm Mutex. Hệ thống chuyển sang trạng thái SYSTEM ONLINE với 5 vé."*
+> *"Server tạo ra vùng nhớ chia sẻ `sizeof(SystemState)` bytes trong RAM (`/dev/shm`), tạo Counting Semaphore giới hạn 3 tiến trình và các Binary Semaphore làm Mutex. Hệ thống chuyển sang trạng thái SYSTEM ONLINE với 5 ghế trống `A1–A5`."*
 
 #### 3. Terminal 2 — Bắn tải 30 Client:
 ```bash
@@ -267,13 +256,33 @@ SyncGate giải quyết bằng **`sem_timedwait()`**:
 
 ---
 
+### Kịch bản 5: Demo Hàng đợi Ưu tiên Khách VIP (Shared Memory Binary Min-Heap)
+
+Bài toán: Hệ thống có 8 ghế (`A1–A8`), 20 tiến trình đặt vé đồng thời gồm **15 khách thường** (được `fork()` trước, PID nhỏ) và **5 khách VIP** (được `fork()` sau, PID lớn).
+- **Cấu trúc dữ liệu**: Binary Min-Heap phẳng (`PriorityQueue`) đặt trực tiếp trong Shared Memory (`O(log N)`, không dùng con trỏ).
+- **Kết quả**: Cả 5 khách VIP (Priority 1) đều vượt lên đầu hàng đợi lấy trọn 5 ghế đầu `A1–A5` (`★ VIP`), 3 khách thường đầu tiên lấy `A6–A8`, 12 khách thường còn lại nhận `OUT_OF_STOCK`.
+
+```bash
+# Chạy demo tự động:
+./scripts/run_vip_demo.sh
+
+# Hoặc chạy thủ công:
+# Terminal 1:
+./bin/server -t 8 -g 4 -s 1
+# Terminal 2:
+./bin/client -n 20 -v 5 -T 3
+```
+
+---
+
 ### Cách Chạy Tự Động Bằng 1 Script Duy Nhất
-Dự án cung cấp bộ script tự động hóa hoàn toàn cho cả 4 kịch bản:
+Dự án cung cấp bộ script tự động hóa hoàn toàn cho cả 5 kịch bản (cấp quyền thực thi nếu cần: `chmod +x scripts/*.sh start_dashboard.sh`):
 ```bash
 ./scripts/run_sync_demo.sh      # 1. Kịch bản có đồng bộ (Normal Sync)
 ./scripts/run_unsync_demo.sh    # 2. Kịch bản minh họa lỗi Race Condition
 ./scripts/run_rw_demo.sh        # 3. Kịch bản bài toán Readers-Writers
 ./scripts/run_timeout_demo.sh   # 4. Kịch bản chống Deadlock với sem_timedwait
+./scripts/run_vip_demo.sh       # 5. Kịch bản hàng đợi ưu tiên VIP (Min-Heap)
 ```
 Hoặc dùng Makefile:
 ```bash
@@ -281,6 +290,8 @@ make sync-demo
 make unsync-demo
 make rw-demo
 make timeout-demo
+make vip-demo
+make web
 ```
 
 ---
@@ -289,28 +300,32 @@ make timeout-demo
 
 ```
 syncgate/
-├── Makefile                        # Hệ thống build tự động (CFLAGS C99 POSIX)
+├── Makefile                        # Hệ thống build tự động (C99 POSIX, Linux & FreeBSD)
 ├── README.md                       # Tài liệu hướng dẫn toàn diện
+├── web_server.py                   # Backend HTTP & REST API (Linux/FreeBSD native + Windows preview)
+├── start_dashboard.bat             # Trình khởi chạy 1-click trên Windows
+├── start_dashboard.sh              # Trình khởi chạy 1-click trên Linux
 ├── include/
-│   ├── common.h                    # Cấu trúc SystemState, LogEvent, safe_sem_timedwait
+│   ├── common.h                    # SystemState, Seat[32], PriorityQueue, LogEvent, safe_sem_timedwait
 │   └── terminal_ui.h               # Thư viện màu ANSI, Box-Drawing, Progress Bar
 ├── src/
-│   ├── server.c                    # Server Daemon: Quản trị tài nguyên & Snapshot
-│   ├── client.c                    # Client Generator: Fork workers, R/W & Deadlock test
-│   └── utils.c                     # Hàm tiện ích: Timestamp, Circular buffer, JSON writer
+│   ├── server.c                    # Server Daemon: Quản trị IPC & Consistent Snapshot
+│   ├── client.c                    # Client Generator: Fork workers, R/W, Timeout & VIP Min-Heap
+│   └── utils.c                     # Min-Heap, First-Fit Seat Allocation, Circular Buffer, JSON writer
 ├── scripts/
 │   ├── run_sync_demo.sh            # Script demo đồng bộ chuẩn
-│   ├── run_unsync_demo.sh          # Script demo lỗi Race Condition
+│   ├── run_unsync_demo.sh          # Script demo lỗi Race Condition & Double-Booking
 │   ├── run_rw_demo.sh              # Script demo Readers-Writers Problem
-│   └── run_timeout_demo.sh         # Script demo chống Deadlock (sem_timedwait)
-├── runtime/
-│   └── state.json                  # Snapshot trạng thái thời gian thực
+│   ├── run_timeout_demo.sh         # Script demo chống Deadlock (sem_timedwait)
+│   ├── run_vip_demo.sh             # Script demo ưu tiên khách VIP (Min-Heap)
+│   └── run_web.sh                  # Script khởi động Web Cockpit
+├── runtime/                        # (Tự tạo khi chạy) Chứa state.json snapshot thời gian thực
 └── ui/
-    ├── index.html                  # Giao diện Process Theater
+    ├── index.html                  # Giao diện Control Cockpit, Process Theater & Seating Map
     ├── css/
-    │   └── dashboard.css           # Giao diện Dark Theme Cyberpunk
+    │   └── dashboard.css           # Giao diện Dark Theme Industrial
     └── js/
-        └── app.js                  # Engine polling và render đồ họa tiến trình
+        └── app.js                  # Engine polling 500ms và render đồ họa tiến trình/ghế
 ```
 
 ---
@@ -321,7 +336,7 @@ syncgate/
 ```bash
 ./bin/server -t <tickets> -g <gate_limit> -s <sync_mode>
 ```
-- `-t <int>`: Tổng số vé ban đầu (Ví dụ: `5` hoặc `10`). Phải $> 0$.
+- `-t <int>`: Tổng số vé/ghế ban đầu (Từ `1` đến `32` — `MAX_SEATS = 32`, mặc định: `5`).
 - `-g <int>`: Giới hạn Counting Semaphore ở cổng (Ví dụ: `3`). Phải $> 0$.
 - `-s <0|1>`: Chế độ đồng bộ: `1` = Bật Semaphore, `0` = Tắt (mô phỏng lỗi).
 
@@ -331,8 +346,9 @@ syncgate/
 ```
 - `-n <int>`: Tổng số tiến trình worker (Mặc định: `30`, tối đa: `500`).
 - `-r <int>`: Số lượng worker đóng vai trò **Reader** (chỉ đọc tồn kho). Số worker còn lại là **Writer** (đặt vé).
+- `-v <int>`: Số lượng Writer đóng vai trò **VIP** (Priority 1 trong Shared Memory Min-Heap, mặc định: `0`).
 - `-T <int>`: Thời gian timeout tính bằng giây cho `sem_timedwait` (Mặc định: `3`).
-- `-d`: Bật cờ giả lập 1 tiến trình bị treo để kiểm thử khả năng phòng chống Deadlock của `sem_timedwait`.
+- `-d`: Bật cờ giả lập 1 tiến trình bị treo 4 giây để kiểm thử khả năng phòng chống Deadlock của `sem_timedwait`.
 
 ---
 
