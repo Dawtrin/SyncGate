@@ -80,10 +80,10 @@ static void safe_log_event(SystemState *state, sem_t *sem_log, pid_t pid, const 
 /*
  * perform_reader_transaction — Implementation of the First Readers-Writers Problem.
  *
- * Algorithm (Courtois et al.):
+ * Algorithm (Courtois et al., invariant-safe ordering):
  *   1. Acquire sem_rmutex (protects readers_count)
- *   2. Increment readers_count
- *   3. If first reader (readers_count == 1), acquire sem_mutex (blocks writers)
+ *   2. If first reader (readers_count == 0), acquire sem_mutex (blocks writers)
+ *   3. Increment readers_count (guaranteed readers_count == 0 while any writer holds sem_mutex)
  *   4. Release sem_rmutex
  *   5. [READING SECTION — Multiple readers execute concurrently!]
  *   6. Acquire sem_rmutex
@@ -129,23 +129,10 @@ static void perform_reader_transaction(SystemState *state,
         _exit(EXIT_FAILURE);
     }
 
-    state->readers_count++;
-    int current_readers = state->readers_count;
-
-    /* Update peak concurrent readers atomically */
-    {
-        int prev_max;
-        do {
-            prev_max = state->max_active_readers;
-            if (current_readers <= prev_max) break;
-        } while (!__sync_bool_compare_and_swap(
-                    &state->max_active_readers, prev_max, current_readers));
-    }
-
-    /* If first reader: lock out all Writers */
-    if (state->readers_count == 1) {
+    /* If first reader (readers_count == 0): lock out all Writers BEFORE incrementing
+     * readers_count so a Writer currently holding sem_mutex never observes readers_count > 0. */
+    if (state->readers_count == 0) {
         if (safe_sem_timedwait(sem_mutex, timeout_sec) != 0) {
-            state->readers_count--;
             safe_sem_post(sem_rmutex);
             __sync_fetch_and_add(&state->timeout_orders, 1);
             safe_log_event(state, sem_log, my_pid, ACTION_TIMEOUT);
@@ -158,6 +145,19 @@ static void perform_reader_transaction(SystemState *state,
                    (long)my_pid, timeout_sec);
             _exit(EXIT_FAILURE);
         }
+    }
+
+    state->readers_count++;
+    int current_readers = state->readers_count;
+
+    /* Update peak concurrent readers atomically */
+    {
+        int prev_max;
+        do {
+            prev_max = state->max_active_readers;
+            if (current_readers <= prev_max) break;
+        } while (!__sync_bool_compare_and_swap(
+                    &state->max_active_readers, prev_max, current_readers));
     }
     safe_sem_post(sem_rmutex);
 
