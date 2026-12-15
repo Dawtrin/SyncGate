@@ -33,7 +33,7 @@ CLIENT   = $(BIN_DIR)/client
 
 # ========================== Build Targets ================================
 
-.PHONY: all server client clean sync-demo unsync-demo rw-demo timeout-demo vip-demo valgrind web help
+.PHONY: all server client clean sync-demo unsync-demo rw-demo timeout-demo vip-demo menu valgrind web help
 
 all: $(SERVER) $(CLIENT)
 	@echo ""
@@ -159,6 +159,9 @@ vip-demo: all
 	@echo ""
 	@echo "[DEMO] VIP Priority Queue demo complete."
 
+menu: all
+	@sh ./demo.sh
+
 web: all
 	@echo ""
 	@echo "============================================"
@@ -203,6 +206,7 @@ help:
 	@echo "  make rw-demo     - Run Readers-Writers demo (Parallel Readers)"
 	@echo "  make timeout-demo - Run Anti-Deadlock demo (sem_timedwait)"
 	@echo "  make vip-demo    - Run VIP Priority Queue demo (Shared Memory Min-Heap)"
+	@echo "  make menu        - Launch Interactive Terminal Menu (1-key demo selector)"
 	@echo "  make web         - Launch Interactive Web Cockpit (1-Click UI)"
 	@echo "  make valgrind    - Run client under Valgrind"
 	@echo "  make help       - Show this help"
