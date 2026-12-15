@@ -17,9 +17,7 @@ C_BLUE='\033[1;34m'
 C_MAGENTA='\033[1;35m'
 C_CYAN='\033[1;36m'
 
-ensure_built
-mkdir -p runtime
-touch runtime/server.log() {
+ensure_built() {
     if [ ! -x "bin/server" ] || [ ! -x "bin/client" ]; then
         printf "${C_YELLOW}[BUILD] Chua co binary, dang bien dich...${C_RESET}\n"
         make || {
