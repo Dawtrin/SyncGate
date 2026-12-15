@@ -74,17 +74,14 @@ sync-demo: all
 	@echo "  Tickets=5, Gate=3, Clients=30"
 	@echo "============================================"
 	@echo ""
-	@# Cleanup any stale IPC resources
-	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null
-	@# Start server in background
-	$(SERVER) -t 5 -g 3 -s 1 &
-	@sleep 1
-	@# Run client
-	$(CLIENT) -n 30
-	@sleep 1
-	@# Stop server
-	@kill $$(pgrep -f "bin/server") 2>/dev/null || true
-	@sleep 1
+	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null || true
+	@($(SERVER) -t 5 -g 3 -s 1 & \
+	SPID=$$!; \
+	sleep 1; \
+	$(CLIENT) -n 30 || true; \
+	sleep 1; \
+	kill -TERM $$SPID 2>/dev/null || true; \
+	wait $$SPID 2>/dev/null || true)
 	@echo ""
 	@echo "[DEMO] Sync demo complete. Check results above."
 
@@ -96,13 +93,14 @@ unsync-demo: all
 	@echo "  WARNING: Race conditions expected!"
 	@echo "============================================"
 	@echo ""
-	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null
-	$(SERVER) -t 5 -g 3 -s 0 &
-	@sleep 1
-	$(CLIENT) -n 30
-	@sleep 1
-	@kill $$(pgrep -f "bin/server") 2>/dev/null || true
-	@sleep 1
+	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null || true
+	@($(SERVER) -t 5 -g 3 -s 0 & \
+	SPID=$$!; \
+	sleep 1; \
+	$(CLIENT) -n 30 || true; \
+	sleep 1; \
+	kill -TERM $$SPID 2>/dev/null || true; \
+	wait $$SPID 2>/dev/null || true)
 	@echo ""
 	@echo "[DEMO] Unsync demo complete. Check results above."
 
@@ -113,13 +111,14 @@ rw-demo: all
 	@echo "  Tickets=10, Gate=5, Workers=30 (15 Readers, 15 Writers)"
 	@echo "============================================"
 	@echo ""
-	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null
-	$(SERVER) -t 10 -g 5 -s 1 &
-	@sleep 1
-	$(CLIENT) -n 30 -r 15 -T 3
-	@sleep 1
-	@kill $$(pgrep -f "bin/server") 2>/dev/null || true
-	@sleep 1
+	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null || true
+	@($(SERVER) -t 10 -g 5 -s 1 & \
+	SPID=$$!; \
+	sleep 1; \
+	$(CLIENT) -n 30 -r 15 -T 3 || true; \
+	sleep 1; \
+	kill -TERM $$SPID 2>/dev/null || true; \
+	wait $$SPID 2>/dev/null || true)
 	@echo ""
 	@echo "[DEMO] Readers-Writers demo complete."
 
@@ -131,13 +130,14 @@ timeout-demo: all
 	@echo "  Workers timeout safely via sem_timedwait (2s)"
 	@echo "============================================"
 	@echo ""
-	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null
-	$(SERVER) -t 5 -g 3 -s 1 &
-	@sleep 1
-	-$(CLIENT) -n 8 -T 2 -d
-	@sleep 1
-	@kill $$(pgrep -f "bin/server") 2>/dev/null || true
-	@sleep 1
+	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null || true
+	@($(SERVER) -t 5 -g 3 -s 1 & \
+	SPID=$$!; \
+	sleep 1; \
+	$(CLIENT) -n 8 -T 2 -d || true; \
+	sleep 1; \
+	kill -TERM $$SPID 2>/dev/null || true; \
+	wait $$SPID 2>/dev/null || true)
 	@echo ""
 	@echo "[DEMO] Anti-deadlock timeout demo complete."
 
@@ -148,13 +148,14 @@ vip-demo: all
 	@echo "  Tickets=8, Gate=4, Workers=20 (5 VIPs + 15 Regulars)"
 	@echo "============================================"
 	@echo ""
-	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null
-	$(SERVER) -t 8 -g 4 -s 1 &
-	@sleep 1
-	$(CLIENT) -n 20 -v 5 -T 3
-	@sleep 1
-	@kill $$(pgrep -f "bin/server") 2>/dev/null || true
-	@sleep 1
+	@-rm -f /dev/shm/shm_ticket_service /dev/shm/sem.sem_ticket_* 2>/dev/null || true
+	@($(SERVER) -t 8 -g 4 -s 1 & \
+	SPID=$$!; \
+	sleep 1; \
+	$(CLIENT) -n 20 -v 5 -T 3 || true; \
+	sleep 1; \
+	kill -TERM $$SPID 2>/dev/null || true; \
+	wait $$SPID 2>/dev/null || true)
 	@echo ""
 	@echo "[DEMO] VIP Priority Queue demo complete."
 
@@ -177,13 +178,15 @@ valgrind: all
 	@echo "============================================"
 	@echo ""
 	@echo "--- Server (background, limited run) ---"
-	$(SERVER) -t 5 -g 3 -s 1 &
-	@sleep 1
-	@echo ""
-	@echo "--- Client (1 request under Valgrind) ---"
-	valgrind --leak-check=full --show-leak-kinds=all $(CLIENT) -n 1
-	@sleep 1
-	@kill $$(pgrep -f "bin/server") 2>/dev/null || true
+	@($(SERVER) -t 5 -g 3 -s 1 & \
+	SPID=$$!; \
+	sleep 1; \
+	echo ""; \
+	echo "--- Client (1 request under Valgrind) ---"; \
+	valgrind --leak-check=full --show-leak-kinds=all $(CLIENT) -n 1 || true; \
+	sleep 1; \
+	kill -TERM $$SPID 2>/dev/null || true; \
+	wait $$SPID 2>/dev/null || true)
 	@echo ""
 	@echo "[VALGRIND] Complete."
 
