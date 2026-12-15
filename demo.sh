@@ -17,7 +17,9 @@ C_BLUE='\033[1;34m'
 C_MAGENTA='\033[1;35m'
 C_CYAN='\033[1;36m'
 
-ensure_built() {
+ensure_built
+mkdir -p runtime
+touch runtime/server.log() {
     if [ ! -x "bin/server" ] || [ ! -x "bin/client" ]; then
         printf "${C_YELLOW}[BUILD] Chua co binary, dang bien dich...${C_RESET}\n"
         make || {
@@ -43,7 +45,9 @@ run_scenario() {
     deadlock="$8"
 
     cleanup_ipc
-    ./bin/server -t "$tickets" -g "$gate" -s "$sync" >/dev/null 2>&1 &
+    mkdir -p runtime
+    printf "\n\n================ [SERVER] New Scenario: tickets=%s gate=%s sync=%s ================\n" "$tickets" "$gate" "$sync" >> runtime/server.log
+    ./bin/server -t "$tickets" -g "$gate" -s "$sync" >> runtime/server.log 2>&1 &
     SPID=$!
     sleep 1
 
@@ -66,6 +70,8 @@ pause_return() {
 trap 'cleanup_ipc; exit 0' INT TERM
 
 ensure_built
+mkdir -p runtime
+touch runtime/server.log
 
 while true; do
     clear 2>/dev/null || true
@@ -84,6 +90,7 @@ while true; do
     printf "║  ${C_DIM}[7]${C_CYAN} DON DEP IPC & REBUILD             ║  ${C_RESET}pkill server && make clean && make${C_CYAN} ║\n"
     printf "║  ${C_DIM}[0]${C_CYAN} THOAT MENU                        ║  ${C_RESET}exit${C_CYAN}                               ║\n"
     printf "╚════════════════════════════════════════╩═════════════════════════════════════╝${C_RESET}\n"
+    printf "  ${C_DIM}Xem giao dien Server o tab khac: tail -f runtime/server.log${C_RESET}\n"
     printf "  ${C_BOLD}Chon so [0-7]: ${C_RESET}"
     read -r choice
 
